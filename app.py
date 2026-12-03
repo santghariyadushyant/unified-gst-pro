@@ -1,12 +1,22 @@
 import streamlit as st
 import pandas as pd
 import json
-from database import init_db, get_connection, add_seller, reset_test_data
+from database import init_db, get_connection, add_seller, reset_seller_orders
 from ui_theme import apply_custom_css, render_seller_banner
+from auth import render_auth_screen
 
 st.set_page_config(page_title="Unified GST Automation Pro", page_icon="📊", layout="wide")
 apply_custom_css()
 init_db()
+
+# --- Authentication Gate ---
+if "user" not in st.session_state or st.session_state["user"] is None:
+    render_auth_screen()
+    st.stop()
+
+current_user = st.session_state["user"]
+user_id = int(current_user["user_id"])
+max_sellers = int(current_user["max_sellers"])
 
 INDIAN_STATES = [
     "Uttar Pradesh", "Maharashtra", "Delhi", "Karnataka", "Tamil Nadu",
@@ -22,15 +32,42 @@ FILING_PERIODS = {
     "012027": "January 2027 (012027)"
 }
 
-# --- Sidebar ---
-st.sidebar.markdown("## 📊 Unified GST Pro")
-st.sidebar.caption("GSTR-1 Portal Ready Automation")
+# --- Sidebar: User Profile & Logout ---
+st.sidebar.markdown(f"### 👋 {current_user['full_name']}")
+st.sidebar.caption(f"Plan: **{current_user['account_type'].split('(')[0].strip()}**")
+if st.sidebar.button("🚪 Logout", use_container_width=True):
+    st.session_state["user"] = None
+    st.rerun()
+
 st.sidebar.divider()
 st.sidebar.header("1. Taxpayer & Period")
 
 conn = get_connection()
-sellers_df = pd.read_sql_query("SELECT * FROM sellers", conn)
+sellers_df = pd.read_sql_query("SELECT * FROM sellers WHERE owner_user_id = ?", conn, params=(user_id,))
 conn.close()
+
+st.sidebar.caption(f"GSTIN Quota Used: **{len(sellers_df)} / {max_sellers}**")
+
+with st.sidebar.expander("➕ Add New Seller / Client", expanded=sellers_df.empty):
+    with st.form("add_seller_form", clear_on_submit=True):
+        new_biz = st.text_input("Legal / Trade Business Name")
+        new_gstin = st.text_input("15-Digit GSTIN", max_chars=15)
+        new_state = st.selectbox("Principal Place of Business (State)", INDIAN_STATES)
+        submitted = st.form_submit_button("Save Taxpayer", use_container_width=True)
+        if submitted:
+            if len(new_biz.strip()) < 2 or len(new_gstin.strip()) != 15:
+                st.error("कृपया सही Business Name और 15-अंकों का GSTIN डालें।")
+            else:
+                ok, msg = add_seller(user_id, max_sellers, new_biz, new_gstin, new_state)
+                if ok:
+                    st.success(msg)
+                    st.rerun()
+                else:
+                    st.error(msg)
+
+if sellers_df.empty:
+    st.warning("👈 शुरू करने के लिए बाईं तरफ **'➕ Add New Seller / Client'** में अपनी फर्म का नाम और 15-अंकों का GSTIN जोड़ें।")
+    st.stop()
 
 seller_options = {
     f"{row['business_name']} ({row['gstin']})": row
@@ -46,23 +83,6 @@ selected_fp = st.sidebar.selectbox(
     options=list(FILING_PERIODS.keys()),
     format_func=lambda x: FILING_PERIODS[x]
 )
-
-with st.sidebar.expander("➕ Add New Seller / Client"):
-    with st.form("add_seller_form", clear_on_submit=True):
-        new_biz = st.text_input("Legal / Trade Business Name")
-        new_gstin = st.text_input("15-Digit GSTIN", max_chars=15)
-        new_state = st.selectbox("Principal Place of Business (State)", INDIAN_STATES)
-        submitted = st.form_submit_button("Save Taxpayer", use_container_width=True)
-        if submitted:
-            if len(new_biz.strip()) < 2 or len(new_gstin.strip()) != 15:
-                st.error("कृपया सही Business Name और 15-अंकों का GSTIN डालें।")
-            else:
-                ok, msg = add_seller(new_biz, new_gstin, new_state)
-                if ok:
-                    st.success(msg)
-                    st.rerun()
-                else:
-                    st.error(msg)
 
 st.sidebar.divider()
 st.sidebar.header("2. Upload Marketplace Reports")
@@ -126,6 +146,7 @@ def insert_orders(rows):
     conn.close()
     return inserted, skipped
 if st.sidebar.button("🚀 Process & Merge Uploads", type="primary", use_container_width=True):
+  if st.sidebar.button("🚀 Process & Merge Uploads", type="primary", use_container_width=True):
     total_ins, total_skip = 0, 0
 
     if fk_file is not None:
@@ -266,7 +287,7 @@ if st.sidebar.button("🚀 Process & Merge Uploads", type="primary", use_contain
 st.sidebar.divider()
 st.sidebar.header("3. Workspace Controls")
 if st.sidebar.button("🗑️ Clear All Orders (Reset)", use_container_width=True):
-    reset_test_data()
+    reset_seller_orders(seller_id)
     st.sidebar.warning("All orders cleared!")
     st.rerun()
 

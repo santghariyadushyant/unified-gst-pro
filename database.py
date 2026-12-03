@@ -13,19 +13,34 @@ def init_db():
     cur = conn.cursor()
 
     cur.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            user_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            full_name TEXT NOT NULL,
+            email TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            account_type TEXT NOT NULL DEFAULT 'Individual',
+            max_sellers INTEGER NOT NULL DEFAULT 1,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    cur.execute("""
         CREATE TABLE IF NOT EXISTS sellers (
             seller_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner_user_id INTEGER NOT NULL,
             business_name TEXT NOT NULL,
-            gstin TEXT UNIQUE NOT NULL,
-            home_state TEXT NOT NULL
+            gstin TEXT NOT NULL,
+            home_state TEXT NOT NULL,
+            UNIQUE(owner_user_id, gstin),
+            FOREIGN KEY (owner_user_id) REFERENCES users(user_id)
         )
     """)
 
     cur.execute("""
         CREATE TABLE IF NOT EXISTS unified_orders (
             order_uid INTEGER PRIMARY KEY AUTOINCREMENT,
-            seller_id INTEGER NOT NULL DEFAULT 1,
-            filing_period TEXT NOT NULL DEFAULT '112026',
+            seller_id INTEGER NOT NULL,
+            filing_period TEXT NOT NULL DEFAULT '102026',
             platform TEXT NOT NULL,
             order_id TEXT NOT NULL,
             invoice_date TEXT,
@@ -41,36 +56,34 @@ def init_db():
         )
     """)
 
-    cur.execute("""
-        INSERT OR IGNORE INTO sellers (seller_id, business_name, gstin, home_state)
-        VALUES (1, 'Demo Seller Enterprise', '09ABCDE1234F1Z5', 'Uttar Pradesh')
-    """)
-
     conn.commit()
     conn.close()
 
-def add_seller(business_name, gstin, home_state):
+def add_seller(owner_user_id, max_sellers, business_name, gstin, home_state):
     conn = get_connection()
     cur = conn.cursor()
+    cur.execute("SELECT COUNT(*) FROM sellers WHERE owner_user_id = ?", (owner_user_id,))
+    current_count = cur.fetchone()[0]
+
+    if current_count >= max_sellers:
+        conn.close()
+        return False, f"⚠️ आपकी वर्तमान प्लान सीमा ({max_sellers} GSTIN) पूरी हो चुकी है! अधिक क्लाइंट जोड़ने के लिए CA Plan चुनें।"
+
     try:
         cur.execute(
-            "INSERT INTO sellers (business_name, gstin, home_state) VALUES (?, ?, ?)",
-            (business_name.strip(), gstin.strip().upper(), home_state.strip())
+            "INSERT INTO sellers (owner_user_id, business_name, gstin, home_state) VALUES (?, ?, ?, ?)",
+            (owner_user_id, business_name.strip(), gstin.strip().upper(), home_state.strip())
         )
         conn.commit()
-        return True, "Seller added successfully!"
+        return True, "✅ नया सेलर / क्लाइंट सफलतापूर्वक जुड़ गया!"
     except sqlite3.IntegrityError:
-        return False, "यह GSTIN पहले से रजिस्टर्ड है।"
+        return False, "⚠️ यह GSTIN आपके अकाउंट में पहले से जुड़ा हुआ है।"
     finally:
         conn.close()
 
-def reset_test_data():
+def reset_seller_orders(seller_id):
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute("DELETE FROM unified_orders")
+    cur.execute("DELETE FROM unified_orders WHERE seller_id = ?", (seller_id,))
     conn.commit()
     conn.close()
-
-if __name__ == "__main__":
-    init_db()
-    print("Database v2 initialized successfully!")
