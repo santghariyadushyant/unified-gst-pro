@@ -44,9 +44,9 @@ def send_otp_email(to_email, otp_code):
         app_pass = st.secrets["SMTP_PASSWORD"]
         msg = EmailMessage()
         msg["Subject"] = f"{otp_code} is your Unified GST Pro Password Reset OTP"
-        msg["From"] = sender
+        msg["From"] = f"Unified GST Pro Support <{sender}>"
         msg["To"] = to_email
-        msg.set_content(f"नमस्ते,\n\nआपका पासवर्ड रीसेट OTP है: {otp_code}\nयह कोड केवल इस सत्र के लिए मान्य है।\n\n- Unified GST Pro Team")
+        msg.set_content(f"नमस्ते,\n\nआपका पासवर्ड रीसेट OTP है: {otp_code}\nयह कोड केवल इस सत्र के लिए मान्य है।\n\n- Unified GST Pro Support")
         with smtplib.SMTP_SSL("://gmail.com", 465) as smtp:
             smtp.login(sender, app_pass)
             smtp.send_message(msg)
@@ -100,15 +100,17 @@ def render_auth_screen():
         </div>
     """, unsafe_allow_html=True)
 
-    col1, col2, col3 = st.columns([1, 1.5, 1])
+    col1, col2, col3 = st.columns([1, 1.4, 1])
     with col2:
-        tab_login, tab_signup, tab_forgot = st.tabs(["🔑 Login", "📝 New Registration", "🔄 Forgot Password (Email OTP)"])
+        tab_login, tab_signup = st.tabs(["🔑 Login (लॉगिन)", "📝 New Registration (नया अकाउंट)"])
 
         with tab_login:
-            with st.form("login_form"):
-                email = st.text_input("Email Address")
-                password = st.text_input("Password", type="password")
-                if st.form_submit_button("🚀 Login to Dashboard", type="primary", use_container_width=True):
+            email = st.text_input("Email Address", key="login_email")
+            password = st.text_input("Password", type="password", key="login_pass")
+
+            b_col1, b_col2 = st.columns([1.3, 1])
+            with b_col1:
+                if st.button("🚀 Login", type="primary", use_container_width=True):
                     user = authenticate_user(email, password)
                     if user:
                         st.session_state["user"] = user
@@ -116,6 +118,45 @@ def render_auth_screen():
                         st.rerun()
                     else:
                         st.error("❌ ईमेल या पासवर्ड गलत है।")
+            with b_col2:
+                if st.button("🔄 Forgot Password?", use_container_width=True):
+                    st.session_state["show_forgot"] = not st.session_state.get("show_forgot", False)
+
+            if st.session_state.get("show_forgot", False):
+                st.divider()
+                st.caption("🔐 Reset Password via 6-Digit Email OTP")
+                f_email = st.text_input("Registered Email Address", value=email, key="otp_email_input")
+                if st.button("📩 Send 6-Digit OTP", use_container_width=True):
+                    conn = get_connection()
+                    cur = conn.cursor()
+                    cur.execute("SELECT user_id FROM users WHERE email = ?", (f_email.strip().lower(),))
+                    exists = cur.fetchone()
+                    conn.close()
+                    if not exists:
+                        st.error("❌ यह ईमेल रजिस्टर्ड नहीं है।")
+                    else:
+                        otp = str(random.randint(100000, 999999))
+                        ok, msg = send_otp_email(f_email.strip(), otp)
+                        if ok:
+                            st.session_state["reset_otp"] = otp
+                            st.session_state["reset_email"] = f_email.strip().lower()
+                            st.success(msg)
+                        else:
+                            st.error(msg)
+
+                if st.session_state.get("reset_otp"):
+                    user_otp = st.text_input("Enter 6-Digit OTP", max_chars=6, key="otp_code_box")
+                    new_p = st.text_input("New Password (min 6 chars)", type="password", key="otp_new_pass")
+                    if st.button("✅ Verify OTP & Update Password", type="primary", use_container_width=True):
+                        if user_otp.strip() != st.session_state["reset_otp"]:
+                            st.error("❌ गलत OTP! ईमेल में आया कोड डालें।")
+                        elif len(new_p) < 6:
+                            st.error("नया पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।")
+                        else:
+                            update_password_by_email(st.session_state["reset_email"], new_p)
+                            st.session_state["reset_otp"] = None
+                            st.session_state["show_forgot"] = False
+                            st.success("✅ पासवर्ड अपडेट हो गया! अब ऊपर से Login करें।")
 
         with tab_signup:
             with st.form("signup_form"):
@@ -138,37 +179,3 @@ def render_auth_screen():
                             st.success(msg)
                         else:
                             st.error(msg)
-
-        with tab_forgot:
-            f_email = st.text_input("Enter Your Registered Email", key="otp_email_input")
-            if st.button("📩 Send 6-Digit OTP to Email", use_container_width=True):
-                conn = get_connection()
-                cur = conn.cursor()
-                cur.execute("SELECT user_id FROM users WHERE email = ?", (f_email.strip().lower(),))
-                exists = cur.fetchone()
-                conn.close()
-                if not exists:
-                    st.error("❌ यह ईमेल हमारे सिस्टम में रजिस्टर्ड नहीं है।")
-                else:
-                    otp = str(random.randint(100000, 999999))
-                    ok, msg = send_otp_email(f_email.strip(), otp)
-                    if ok:
-                        st.session_state["reset_otp"] = otp
-                        st.session_state["reset_email"] = f_email.strip().lower()
-                        st.success(msg)
-                    else:
-                        st.error(msg)
-
-            if st.session_state.get("reset_otp"):
-                with st.form("verify_otp_form"):
-                    user_otp = st.text_input("Enter 6-Digit OTP received on Email", max_chars=6)
-                    new_p = st.text_input("Create New Password (min 6 chars)", type="password")
-                    if st.form_submit_button("🔑 Verify OTP & Reset Password", type="primary", use_container_width=True):
-                        if user_otp.strip() != st.session_state["reset_otp"]:
-                            st.error("❌ गलत OTP! कृपया ईमेल में आया सही कोड डालें।")
-                        elif len(new_p) < 6:
-                            st.error("नया पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।")
-                        else:
-                            update_password_by_email(st.session_state["reset_email"], new_p)
-                            st.session_state["reset_otp"] = None
-                            st.success("✅ पासवर्ड बदल गया! अब Login टैब से लॉगिन करें।")
