@@ -4,18 +4,21 @@ import json
 from database import init_db, get_connection, add_seller, reset_seller_orders
 from ui_theme import apply_custom_css, render_seller_banner
 from auth import render_auth_screen, restore_persistent_session
+from i18n import render_lang_selector
+from gstr1_exporter import build_official_gstr1_json
+from reconciler import parse_portal_json, build_reconciliation_table
+from corrections import add_manual_order, update_order_record, delete_order_record
 
 st.set_page_config(page_title="Unified GST Automation Pro", page_icon="📊", layout="wide")
 apply_custom_css()
 init_db()
 
-# --- Authentication Gate ---
 current_user = restore_persistent_session()
 if not current_user:
     render_auth_screen()
     st.stop()
 
-current_user = st.session_state["user"]
+t = render_lang_selector(location="sidebar")
 user_id = int(current_user["user_id"])
 max_sellers = int(current_user["max_sellers"])
 
@@ -33,15 +36,15 @@ FILING_PERIODS = {
     "012027": "January 2027 (012027)"
 }
 
-# --- Sidebar: User Profile & Logout ---
 st.sidebar.markdown(f"### 👋 {current_user['full_name']}")
 st.sidebar.caption(f"Plan: **{current_user['account_type'].split('(')[0].strip()}**")
-if st.sidebar.button(st.query_params.clear(), use_container_width=True):
+if st.sidebar.button(t["logout_btn"], use_container_width=True):
     st.session_state["user"] = None
+    st.query_params.clear()
     st.rerun()
 
 st.sidebar.divider()
-st.sidebar.header("1. Taxpayer & Period")
+st.sidebar.header(t["sec1_head"])
 
 conn = get_connection()
 sellers_df = pd.read_sql_query("SELECT * FROM sellers WHERE owner_user_id = ?", conn, params=(user_id,))
@@ -49,7 +52,7 @@ conn.close()
 
 st.sidebar.caption(f"GSTIN Quota Used: **{len(sellers_df)} / {max_sellers}**")
 
-with st.sidebar.expander("➕ Add New Seller / Client", expanded=sellers_df.empty):
+with st.sidebar.expander(t["add_seller"], expanded=sellers_df.empty):
     with st.form("add_seller_form", clear_on_submit=True):
         new_biz = st.text_input("Legal / Trade Business Name")
         new_gstin = st.text_input("15-Digit GSTIN", max_chars=15)
@@ -57,7 +60,7 @@ with st.sidebar.expander("➕ Add New Seller / Client", expanded=sellers_df.empt
         submitted = st.form_submit_button("Save Taxpayer", use_container_width=True)
         if submitted:
             if len(new_biz.strip()) < 2 or len(new_gstin.strip()) != 15:
-                st.error("कृपया सही Business Name और 15-अंकों का GSTIN डालें।")
+                st.error("Please enter a valid Business Name and 15-digit GSTIN.")
             else:
                 ok, msg = add_seller(user_id, max_sellers, new_biz, new_gstin, new_state)
                 if ok:
@@ -67,7 +70,7 @@ with st.sidebar.expander("➕ Add New Seller / Client", expanded=sellers_df.empt
                     st.error(msg)
 
 if sellers_df.empty:
-    st.warning("👈 शुरू करने के लिए बाईं तरफ **'➕ Add New Seller / Client'** में अपनी फर्म का नाम और 15-अंकों का GSTIN जोड़ें।")
+    st.warning(t["empty_seller"])
     st.stop()
 
 seller_options = {
@@ -85,7 +88,6 @@ selected_fp = st.sidebar.selectbox(
     format_func=lambda x: FILING_PERIODS[x]
 )
 
-st.sidebar.divider()
 st.sidebar.header("2. Upload Marketplace Reports")
 fk_file = st.sidebar.file_uploader("Flipkart Sales (.xlsx / .csv)", type=["xlsx", "xls", "csv"])
 amz_file = st.sidebar.file_uploader("Amazon MTR (.csv / .xlsx)", type=["csv", "xlsx"])
