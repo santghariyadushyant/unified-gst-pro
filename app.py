@@ -146,8 +146,7 @@ def insert_orders(rows):
     conn.close()
     return inserted, skipped
 if st.sidebar.button("🚀 Process & Merge Uploads", type="primary", use_container_width=True):
-  if st.sidebar.button("🚀 Process & Merge Uploads", type="primary", use_container_width=True):
-    total_ins, total_skip = 0, 0
+     total_ins, total_skip = 0, 0
 
     if fk_file is not None:
         df = read_uploaded_table(fk_file, preferred_sheet="Sales Report")
