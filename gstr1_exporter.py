@@ -152,7 +152,7 @@ def build_official_gstr1_json(seller_row, fp, orders_df, include_supeco=True):
                 entry["iamt"] = round(float(r["iamt"]), 2)
             b2cs_list.append(entry)
 
-    # 2. B2B (Table 4 - INTER में केवल iamt और INTRA में केवल camt+samt)
+    # 2. B2B (Table 4)
     b2b_df = df[df["buyer_gstin"] != ""]
     b2b_list = []
     if not b2b_df.empty:
@@ -187,7 +187,7 @@ def build_official_gstr1_json(seller_row, fp, orders_df, include_supeco=True):
             if invs:
                 b2b_list.append({"ctin": ctin, "inv": invs})
 
-    # 3. HSN Summary (Table 12A: hsn_b2b & Table 12B: hsn_b2c)
+    # 3. HSN Summary (Table 12A & 12B)
     hsn_b2b_list = _build_hsn_records(b2b_df)
     hsn_b2c_list = _build_hsn_records(b2c_df)
 
@@ -249,11 +249,11 @@ def build_official_gstr1_json(seller_row, fp, orders_df, include_supeco=True):
     if doc_det_list:
         payload["doc_issue"] = {"doc_det": doc_det_list}
 
-    # Optional Table 14 (supeco) - केवल तभी जब include_supeco=True हो
+    # 5. Table 14 (Section 52 E-Commerce Operator Supplies - आधिकारिक clx_52 स्कीमा)
     if include_supeco and "platform" in df.columns:
         df["ecom_etin"] = df["platform"].apply(lambda p: get_ecom_tcs_gstin(p, home_code))
         ecom_df = df[df["ecom_etin"].notna()]
-        supeco_clx = []
+        supeco_list = []
         if not ecom_df.empty:
             egrp = ecom_df.groupby("ecom_etin", as_index=False).agg(
                 suppval=("taxable_value", "sum"),
@@ -263,17 +263,17 @@ def build_official_gstr1_json(seller_row, fp, orders_df, include_supeco=True):
             )
             for _, r in egrp.iterrows():
                 suppval = round(float(r["suppval"]), 2)
-                if suppval == 0:
+                if suppval <= 0:
                     continue
-                supeco_clx.append({
+                supeco_list.append({
                     "etin": r["ecom_etin"],
                     "suppval": suppval,
-                    "iamt": round(float(r["iamt"]), 2),
-                    "camt": round(float(r["camt"]), 2),
-                    "samt": round(float(r["samt"]), 2),
-                    "csamt": 0
+                    "igst": round(float(r["iamt"]), 2),
+                    "cgst": round(float(r["camt"]), 2),
+                    "sgst": round(float(r["samt"]), 2),
+                    "cess": 0
                 })
-        if supeco_clx:
-            payload["supeco"] = {"clx": supeco_clx}
+        if supeco_list:
+            payload["supeco"] = {"clx_52": supeco_list}
 
     return json.dumps(payload, indent=2)
