@@ -380,6 +380,9 @@ else:
 
     st.divider()
     st.subheader("5. Export GSTR-1 Portal JSON & CA Audit Sheet")
+    inc_t14 = st.checkbox("Include Table 14 (Section 52 E-Commerce TCS Summary)", value=True)
+    d1, d2 = st.columns(2)
+    official_json = build_official_gstr1_json(selected_seller, selected_fp, orders_df, include_supeco=inc_t14)
     d1, d2 = st.columns(2)
     official_json = build_official_gstr1_json(selected_seller, selected_fp, orders_df)
 
