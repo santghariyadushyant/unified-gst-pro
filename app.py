@@ -216,8 +216,7 @@ if st.sidebar.button("🚀 Process & Merge Uploads", type="primary", use_contain
         ins, skip = insert_orders(rows)
         total_ins += ins
         total_skip += skip
-
-        if shp_file is not None:
+     if shp_file is not None:
         df = read_uploaded_table(shp_file)
         rows = []
         for _, row in df.iterrows():
