@@ -4,10 +4,9 @@ import smtplib
 import sqlite3
 from email.message import EmailMessage
 import streamlit as st
+import streamlit.components.v1 as components
 from database import get_connection
 from i18n import render_lang_selector
-
-import streamlit.components.v1 as components
 
 # NOTE FOR COMMERCIAL LAUNCH:
 # To switch OTP sender from Gmail to your custom domain email (e.g., support@yourdomain.in),
@@ -54,7 +53,7 @@ def send_otp_email(to_email, otp_code):
         msg["From"] = f"Unified GST Pro Support <{sender}>"
         msg["To"] = to_email
         msg.set_content(f"Hello,\n\nYour password reset OTP is: {otp_code}\nThis code is valid for this session only.\n\n- Unified GST Pro Support")
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as smtp:
+        with smtplib.SMTP_SSL("://gmail.com", 465) as smtp:
             smtp.login(sender, app_pass)
             smtp.send_message(msg)
         return True, "✅ 6-digit OTP sent to your email (please also check Spam folder)."
@@ -94,7 +93,6 @@ def update_password_by_email(email, new_password):
     cur.execute("UPDATE users SET password_hash = ? WHERE email = ?", (hash_password(new_password), email.strip().lower()))
     conn.commit()
     conn.close()
-
 def render_auth_screen():
     t = render_lang_selector(location="main")
     st.markdown(f"""
@@ -129,13 +127,10 @@ def render_auth_screen():
                     st.session_state["show_forgot"] = not st.session_state.get("show_forgot", False)
 
             if st.session_state.get("show_forgot", False):
-                            if st.session_state.get("show_forgot", False):
                 st.divider()
-                st.markdown('<div id="forgot-section"></div>', unsafe_allow_html=True)
                 st.caption(t["otp_head"])
                 f_email = st.text_input(t["email_lbl"], value=email, key="otp_email_input")
 
-                # पेज को नीचे स्क्रॉल करने और ईमेल बॉक्स पर कर्सर ले जाने के लिए
                 components.html(
                     """
                     <script>
@@ -152,9 +147,6 @@ def render_auth_screen():
                     height=0,
                 )
 
-                st.divider()
-                st.caption(t["otp_head"])
-                f_email = st.text_input(t["email_lbl"], value=email, key="otp_email_input")
                 if st.button(t["send_otp"], use_container_width=True):
                     conn = get_connection()
                     cur = conn.cursor()
