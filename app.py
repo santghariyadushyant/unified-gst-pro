@@ -187,7 +187,7 @@ if st.sidebar.button("🚀 Process & Merge Uploads", type="primary", use_contain
         ins, skip = insert_orders(rows)
         total_ins += ins
         total_skip += skip
-            if amz_file is not None:
+     if amz_file is not None:
         df = read_uploaded_table(amz_file)
         rows = []
         for _, row in df.iterrows():
