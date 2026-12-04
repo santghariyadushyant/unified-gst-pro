@@ -244,7 +244,6 @@ if st.sidebar.button("🚀 Process & Merge Uploads", type="primary", use_contain
         ins, skip = insert_orders(rows)
         total_ins += ins
         total_skip += skip
-
     if msh_file is not None:
         df = read_uploaded_table(msh_file)
         rows = []
