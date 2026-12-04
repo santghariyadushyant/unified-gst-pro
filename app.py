@@ -10,7 +10,8 @@ apply_custom_css()
 init_db()
 
 # --- Authentication Gate ---
-if "user" not in st.session_state or st.session_state["user"] is None:
+current_user = restore_persistent_session()
+if not current_user:
     render_auth_screen()
     st.stop()
 
