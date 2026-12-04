@@ -107,7 +107,7 @@ def _build_hsn_records(sub_df):
         })
         idx_counter += 1
     return records
-def build_official_gstr1_json(seller_row, fp, orders_df, include_supeco=False):
+def build_official_gstr1_json(seller_row, fp, orders_df, include_supeco=True):
     gstin = str(seller_row["gstin"]).strip().upper()
     home_state = seller_row["home_state"]
     home_code = get_state_code(home_state)
