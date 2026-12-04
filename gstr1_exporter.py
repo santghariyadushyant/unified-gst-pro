@@ -18,9 +18,27 @@ STATE_CODES = {
     "Andhra Pradesh": "37", "Ladakh": "38"
 }
 
+# प्रमुख ई-कॉमर्स ऑपरेटर्स के PAN (राज्य कोड आगे जुड़कर 15-अंकों का TCS GSTIN बनता है)
+ECOM_OPERATOR_PANS = {
+    "amazon": "AABCA8056E",
+    "flipkart": "AABCF8078M",
+    "meesho": "AAHCF6453J",
+    "myntra": "AABCM5308P",
+    "ajio": "AAACR5055K",
+    "jiomart": "AAACR5055K",
+    "nykaa": "AAECF1657A"
+}
+
 def get_state_code(state_name):
     s = str(state_name).strip().title()
     return STATE_CODES.get(s, "09")
+
+def get_ecom_gstin(platform_name, home_state_code):
+    p = str(platform_name).strip().lower()
+    for key, pan in ECOM_OPERATOR_PANS.items():
+        if key in p:
+            return f"{home_state_code}{pan}1Z5"
+    return None
 
 def format_gst_date(date_val):
     try:
@@ -143,6 +161,66 @@ def build_official_gstr1_json(seller_row, fp, orders_df):
     hsn_b2b_list = _build_hsn_records(b2b_df)
     hsn_b2c_list = _build_hsn_records(b2c_df)
 
+    # 4. Table 14 (Supplies made through E-Commerce Operators - Section 52)
+    supeco_clx = []
+    if "platform" in df.columns:
+        df["ecom_etin"] = df["platform"].apply(lambda p: get_ecom_gstin(p, home_code))
+        ecom_df = df[df["ecom_etin"].notna()]
+        if not ecom_df.empty:
+            egrp = ecom_df.groupby("ecom_etin", as_index=False).agg(
+                suppval=("taxable_value", "sum"),
+                igst=("igst", "sum"),
+                cgst=("cgst", "sum"),
+                sgst=("sgst", "sum"),
+            )
+            for _, r in egrp.iterrows():
+                suppval = round(float(r["suppval"]), 2)
+                if suppval == 0:
+                    continue
+                supeco_clx.append({
+                    "etin": r["ecom_etin"],
+                    "suppval": suppval,
+                    "igst": round(float(r["igst"]), 2),
+                    "cgst": round(float(r["cgst"]), 2),
+                    "sgst": round(float(r["sgst"]), 2),
+                    "cess": 0
+                })
+
+    # 5. Table 13 (Documents Issued Summary)
+    doc_det_list = []
+    if not df.empty:
+        tx_col = df["transaction_type"].astype(str).str.lower() if "transaction_type" in df.columns else pd.Series(["sale"] * len(df))
+        sales_df = df[~tx_col.str.contains("return|refund|credit|cn", na=False)]
+        returns_df = df[tx_col.str.contains("return|refund|credit|cn", na=False)]
+
+        if not sales_df.empty:
+            s_invs = sorted(sales_df["order_id"].dropna().astype(str).unique())
+            doc_det_list.append({
+                "doc_num": 1,
+                "docs": [{
+                    "num": 1,
+                    "from": sanitize_inv_num(s_invs[0]),
+                    "to": sanitize_inv_num(s_invs[-1]),
+                    "totnum": len(s_invs),
+                    "cancel": 0,
+                    "net_issue": len(s_invs)
+                }]
+            })
+
+        if not returns_df.empty:
+            r_invs = sorted(returns_df["order_id"].dropna().astype(str).unique())
+            doc_det_list.append({
+                "doc_num": 5,
+                "docs": [{
+                    "num": 1,
+                    "from": sanitize_inv_num(r_invs[0]),
+                    "to": sanitize_inv_num(r_invs[-1]),
+                    "totnum": len(r_invs),
+                    "cancel": 0,
+                    "net_issue": len(r_invs)
+                }]
+            })
+
     payload = {
         "gstin": gstin,
         "fp": fp_clean,
@@ -162,5 +240,10 @@ def build_official_gstr1_json(seller_row, fp, orders_df):
         hsn_block["hsn_b2c"] = hsn_b2c_list
     if hsn_block:
         payload["hsn"] = hsn_block
+
+    if supeco_clx:
+        payload["supeco"] = {"clx": supeco_clx}
+    if doc_det_list:
+        payload["doc_issue"] = {"doc_det": doc_det_list}
 
     return json.dumps(payload, indent=2)
