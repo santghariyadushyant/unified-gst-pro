@@ -274,7 +274,7 @@ if st.sidebar.button("🚀 Process & Merge Uploads", type="primary", use_contain
         total_ins += ins
         total_skip += skip
 
-    if any([fk_file, amz_file, shp_file, msh_file]):
+     if any([fk_file, amz_file, shp_file, msh_file]):
         st.sidebar.success(f"✅ Added: {total_ins} | Skipped: {total_skip}")
         st.rerun()
     else:
