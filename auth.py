@@ -1,5 +1,8 @@
 import hashlib
+import random
+import smtplib
 import sqlite3
+from email.message import EmailMessage
 import streamlit as st
 from database import get_connection
 
@@ -35,14 +38,30 @@ def restore_persistent_session():
         st.session_state["user"] = user
     return user
 
-def register_user(full_name, email, password, recovery_pin, account_type):
+def send_otp_email(to_email, otp_code):
+    try:
+        sender = st.secrets["SMTP_EMAIL"]
+        app_pass = st.secrets["SMTP_PASSWORD"]
+        msg = EmailMessage()
+        msg["Subject"] = f"{otp_code} is your Unified GST Pro Password Reset OTP"
+        msg["From"] = sender
+        msg["To"] = to_email
+        msg.set_content(f"नमस्ते,\n\nआपका पासवर्ड रीसेट OTP है: {otp_code}\nयह कोड केवल इस सत्र के लिए मान्य है।\n\n- Unified GST Pro Team")
+        with smtplib.SMTP_SSL("://gmail.com", 465) as smtp:
+            smtp.login(sender, app_pass)
+            smtp.send_message(msg)
+        return True, "✅ 6-अंकों का OTP आपके ईमेल पर भेज दिया गया है (Spam फोल्डर भी देखें)।"
+    except Exception as e:
+        return False, f"⚠️ ईमेल भेजने में समस्या: {e}"
+
+def register_user(full_name, email, password, account_type):
     max_sellers = 20 if "CA" in account_type else 1
     conn = get_connection()
     cur = conn.cursor()
     try:
         cur.execute(
-            "INSERT INTO users (full_name, email, password_hash, recovery_pin, account_type, max_sellers) VALUES (?, ?, ?, ?, ?, ?)",
-            (full_name.strip(), email.strip().lower(), hash_password(password), recovery_pin.strip(), account_type, max_sellers)
+            "INSERT INTO users (full_name, email, password_hash, recovery_pin, account_type, max_sellers) VALUES (?, ?, ?, '0000', ?, ?)",
+            (full_name.strip(), email.strip().lower(), hash_password(password), account_type, max_sellers)
         )
         conn.commit()
         return True, "✅ अकाउंट बन गया! अब Login टैब से लॉगिन करें।"
@@ -62,24 +81,12 @@ def authenticate_user(email, password):
     conn.close()
     return dict(user) if user else None
 
-def reset_user_password(email, recovery_pin, new_password):
+def update_password_by_email(email, new_password):
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute(
-        "SELECT user_id FROM users WHERE email = ? AND recovery_pin = ?",
-        (email.strip().lower(), recovery_pin.strip())
-    )
-    row = cur.fetchone()
-    if not row:
-        conn.close()
-        return False, "❌ ईमेल या 4-अंकों का Recovery PIN मेल नहीं खाया।"
-    cur.execute(
-        "UPDATE users SET password_hash = ? WHERE user_id = ?",
-        (hash_password(new_password), row["user_id"])
-    )
+    cur.execute("UPDATE users SET password_hash = ? WHERE email = ?", (hash_password(new_password), email.strip().lower()))
     conn.commit()
     conn.close()
-    return True, "✅ पासवर्ड सफलतापूर्वक बदल गया! अब नए पासवर्ड से Login करें।"
 
 def render_auth_screen():
     st.markdown("""
@@ -95,11 +102,7 @@ def render_auth_screen():
 
     col1, col2, col3 = st.columns([1, 1.5, 1])
     with col2:
-        tab_login, tab_signup, tab_forgot = st.tabs([
-            "🔑 Login",
-            "📝 New Registration",
-            "🔄 Forgot Password"
-        ])
+        tab_login, tab_signup, tab_forgot = st.tabs(["🔑 Login", "📝 New Registration", "🔄 Forgot Password (Email OTP)"])
 
         with tab_login:
             with st.form("login_form"):
@@ -119,7 +122,6 @@ def render_auth_screen():
                 name = st.text_input("Your Full Name / Firm Name")
                 reg_email = st.text_input("Email Address")
                 reg_pass = st.text_input("Create Password (min 6 chars)", type="password")
-                reg_pin = st.text_input("4-Digit Recovery PIN (पासवर्ड रीसेट के लिए)", max_chars=4, placeholder="e.g. 4589")
                 plan_choice = st.selectbox(
                     "Select Account Type",
                     [
@@ -128,26 +130,45 @@ def render_auth_screen():
                     ]
                 )
                 if st.form_submit_button("✅ Create Free Account", type="primary", use_container_width=True):
-                    if len(name.strip()) < 2 or "@" not in reg_email or len(reg_pass) < 6 or len(reg_pin.strip()) != 4 or not reg_pin.isdigit():
-                        st.error("कृपया सही नाम, ईमेल, 6+ अक्षरों का पासवर्ड और 4-अंकों का नंबर PIN डालें।")
+                    if len(name.strip()) < 2 or "@" not in reg_email or len(reg_pass) < 6:
+                        st.error("कृपया सही नाम, ईमेल और कम से कम 6 अक्षरों का पासवर्ड डालें।")
                     else:
-                        ok, msg = register_user(name, reg_email, reg_pass, reg_pin, plan_choice)
+                        ok, msg = register_user(name, reg_email, reg_pass, plan_choice)
                         if ok:
                             st.success(msg)
                         else:
                             st.error(msg)
 
         with tab_forgot:
-            with st.form("forgot_form"):
-                f_email = st.text_input("Registered Email Address")
-                f_pin = st.text_input("Your 4-Digit Recovery PIN", max_chars=4)
-                f_new_pass = st.text_input("New Password (min 6 chars)", type="password")
-                if st.form_submit_button("🔑 Reset Password", use_container_width=True):
-                    if len(f_new_pass) < 6:
-                        st.error("नया पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।")
+            f_email = st.text_input("Enter Your Registered Email", key="otp_email_input")
+            if st.button("📩 Send 6-Digit OTP to Email", use_container_width=True):
+                conn = get_connection()
+                cur = conn.cursor()
+                cur.execute("SELECT user_id FROM users WHERE email = ?", (f_email.strip().lower(),))
+                exists = cur.fetchone()
+                conn.close()
+                if not exists:
+                    st.error("❌ यह ईमेल हमारे सिस्टम में रजिस्टर्ड नहीं है।")
+                else:
+                    otp = str(random.randint(100000, 999999))
+                    ok, msg = send_otp_email(f_email.strip(), otp)
+                    if ok:
+                        st.session_state["reset_otp"] = otp
+                        st.session_state["reset_email"] = f_email.strip().lower()
+                        st.success(msg)
                     else:
-                        ok, msg = reset_user_password(f_email, f_pin, f_new_pass)
-                        if ok:
-                            st.success(msg)
+                        st.error(msg)
+
+            if st.session_state.get("reset_otp"):
+                with st.form("verify_otp_form"):
+                    user_otp = st.text_input("Enter 6-Digit OTP received on Email", max_chars=6)
+                    new_p = st.text_input("Create New Password (min 6 chars)", type="password")
+                    if st.form_submit_button("🔑 Verify OTP & Reset Password", type="primary", use_container_width=True):
+                        if user_otp.strip() != st.session_state["reset_otp"]:
+                            st.error("❌ गलत OTP! कृपया ईमेल में आया सही कोड डालें।")
+                        elif len(new_p) < 6:
+                            st.error("नया पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।")
                         else:
-                            st.error(msg)
+                            update_password_by_email(st.session_state["reset_email"], new_p)
+                            st.session_state["reset_otp"] = None
+                            st.success("✅ पासवर्ड बदल गया! अब Login टैब से लॉगिन करें।")
