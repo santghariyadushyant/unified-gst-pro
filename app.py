@@ -277,7 +277,7 @@ if st.sidebar.button("🚀 Process & Merge Uploads", type="primary", use_contain
      if any([fk_file, amz_file, shp_file, msh_file]):
         st.sidebar.success(f"✅ Added: {total_ins} | Skipped: {total_skip}")
         st.rerun()
-    else:
+     else:
         st.sidebar.warning("कृपया कम से कम एक फाइल चुनें।")
 
 st.sidebar.divider()
