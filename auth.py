@@ -131,12 +131,11 @@ def render_auth_screen():
                 st.caption(t["otp_head"])
                 f_email = st.text_input(t["email_lbl"], value=email, key="otp_email_input")
 
-          components.html(
+                components.html(
                     """
                     <script>
                         setTimeout(function() {
                             const doc = window.parent.document;
-                            // केवल सक्रिय Login टैब पैनल के अंदर के टेक्स्ट बॉक्स खोजें
                             const activePanel = doc.querySelector('[data-baseweb="tab-panel"][aria-hidden="false"]');
                             if (activePanel) {
                                 const inputs = activePanel.querySelectorAll('input[type="text"]');
@@ -151,7 +150,6 @@ def render_auth_screen():
                     """,
                     height=0,
                 )
-
 
                 if st.button(t["send_otp"], use_container_width=True):
                     conn = get_connection()
