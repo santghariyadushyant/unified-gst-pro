@@ -73,20 +73,37 @@ if sellers_df.empty:
     st.warning(t["empty_seller"])
     st.stop()
 
+# रिफ्रेश-प्रूफ़ Seller Selection (URL Query Params के साथ)
 seller_options = {
     f"{row['business_name']} ({row['gstin']})": row
     for _, row in sellers_df.iterrows()
 }
-selected_label = st.sidebar.selectbox("Select Active Seller", list(seller_options.keys()))
+option_labels = list(seller_options.keys())
+saved_seller_id = st.query_params.get("seller", "")
+default_seller_idx = 0
+for idx, lbl in enumerate(option_labels):
+    if str(seller_options[lbl]["seller_id"]) == str(saved_seller_id):
+        default_seller_idx = idx
+        break
+
+selected_label = st.sidebar.selectbox("Select Active Seller", option_labels, index=default_seller_idx)
 selected_seller = seller_options[selected_label]
 seller_id = int(selected_seller["seller_id"])
 home_state = selected_seller["home_state"]
+st.query_params["seller"] = str(seller_id)
+
+# रिफ्रेश-प्रूफ़ Filing Period Selection
+fp_keys = list(FILING_PERIODS.keys())
+saved_fp = st.query_params.get("fp", "")
+default_fp_idx = fp_keys.index(saved_fp) if saved_fp in fp_keys else 0
 
 selected_fp = st.sidebar.selectbox(
     "Select Filing Period (Month)",
-    options=list(FILING_PERIODS.keys()),
+    options=fp_keys,
+    index=default_fp_idx,
     format_func=lambda x: FILING_PERIODS[x]
 )
+st.query_params["fp"] = selected_fp
 
 st.sidebar.header("2. Upload Marketplace Reports")
 fk_file = st.sidebar.file_uploader("Flipkart Sales (.xlsx / .csv)", type=["xlsx", "xls", "csv"])
