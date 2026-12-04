@@ -1,3 +1,7 @@
+# NOTE FOR COMMERCIAL LAUNCH:
+# To switch OTP sender from Gmail to your custom domain email (e.g., support@yourdomain.in),
+# DO NOT edit this code—simply update SMTP_EMAIL, SMTP_PASSWORD & SMTP_HOST in Streamlit Secrets!
+
 import hashlib
 import random
 import smtplib
