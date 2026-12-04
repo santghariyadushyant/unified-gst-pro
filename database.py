@@ -18,11 +18,18 @@ def init_db():
             full_name TEXT NOT NULL,
             email TEXT UNIQUE NOT NULL,
             password_hash TEXT NOT NULL,
+            recovery_pin TEXT NOT NULL DEFAULT '1234',
             account_type TEXT NOT NULL DEFAULT 'Individual',
             max_sellers INTEGER NOT NULL DEFAULT 1,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
+
+    # Ensure recovery_pin column exists if DB was created earlier
+    try:
+        cur.execute("ALTER TABLE users ADD COLUMN recovery_pin TEXT NOT NULL DEFAULT '1234'")
+    except sqlite3.OperationalError:
+        pass
 
     cur.execute("""
         CREATE TABLE IF NOT EXISTS sellers (
@@ -63,21 +70,18 @@ def add_seller(owner_user_id, max_sellers, business_name, gstin, home_state):
     conn = get_connection()
     cur = conn.cursor()
     cur.execute("SELECT COUNT(*) FROM sellers WHERE owner_user_id = ?", (owner_user_id,))
-    current_count = cur.fetchone()[0]
-
-    if current_count >= max_sellers:
+    if cur.fetchone()[0] >= max_sellers:
         conn.close()
-        return False, f"⚠️ आपकी वर्तमान प्लान सीमा ({max_sellers} GSTIN) पूरी हो चुकी है! अधिक क्लाइंट जोड़ने के लिए CA Plan चुनें।"
-
+        return False, f"⚠️ आपकी प्लान सीमा ({max_sellers} GSTIN) पूरी हो चुकी है!"
     try:
         cur.execute(
             "INSERT INTO sellers (owner_user_id, business_name, gstin, home_state) VALUES (?, ?, ?, ?)",
             (owner_user_id, business_name.strip(), gstin.strip().upper(), home_state.strip())
         )
         conn.commit()
-        return True, "✅ नया सेलर / क्लाइंट सफलतापूर्वक जुड़ गया!"
+        return True, "✅ नया सेलर / क्लाइंट जुड़ गया!"
     except sqlite3.IntegrityError:
-        return False, "⚠️ यह GSTIN आपके अकाउंट में पहले से जुड़ा हुआ है।"
+        return False, "⚠️ यह GSTIN पहले से जुड़ा हुआ है।"
     finally:
         conn.close()
 
