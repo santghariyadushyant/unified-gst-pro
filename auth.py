@@ -45,8 +45,8 @@ def restore_persistent_session():
 
 def send_otp_email(to_email, otp_code):
     try:
-        sender = st.secrets["SMTP_EMAIL"]
-        app_pass = st.secrets["SMTP_PASSWORD"]
+        sender = st.secrets["SMTP_EMAIL"].strip()
+        app_pass = st.secrets["SMTP_PASSWORD"].strip()
         msg = EmailMessage()
         msg["Subject"] = f"{otp_code} is your Unified GST Pro Password Reset OTP"
         msg["From"] = f"Unified GST Pro Support <{sender}>"
