@@ -5,7 +5,7 @@ def apply_custom_css():
         <style>
         /* Main container padding */
         .block-container {
-            padding-top: 1.5rem;
+            padding-top: 3.2rem;
             padding-bottom: 2rem;
         }
         /* Hide default Streamlit deploy menu */
