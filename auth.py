@@ -131,7 +131,7 @@ def render_auth_screen():
                 st.caption(t["otp_head"])
                 f_email = st.text_input(t["email_lbl"], value=email, key="otp_email_input")
 
-                                components.html(
+                 components.html(
                     """
                     <script>
                         setTimeout(function() {
