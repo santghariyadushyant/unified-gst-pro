@@ -7,6 +7,8 @@ import streamlit as st
 from database import get_connection
 from i18n import render_lang_selector
 
+import streamlit.components.v1 as components
+
 # NOTE FOR COMMERCIAL LAUNCH:
 # To switch OTP sender from Gmail to your custom domain email (e.g., support@yourdomain.in),
 # DO NOT edit this code—simply update SMTP_EMAIL & SMTP_PASSWORD in Streamlit Secrets!
