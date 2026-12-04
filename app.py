@@ -3,7 +3,7 @@ import pandas as pd
 import json
 from database import init_db, get_connection, add_seller, reset_seller_orders
 from ui_theme import apply_custom_css, render_seller_banner
-from auth import render_auth_screen
+from auth import render_auth_screen, restore_persistent_session
 
 st.set_page_config(page_title="Unified GST Automation Pro", page_icon="📊", layout="wide")
 apply_custom_css()
