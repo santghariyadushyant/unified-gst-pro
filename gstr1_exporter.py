@@ -18,7 +18,8 @@ STATE_CODES = {
     "Andhra Pradesh": "37", "Ladakh": "38"
 }
 
-# प्रमुख ई-कॉमर्स ऑपरेटर्स के PAN (राज्य कोड आगे जुड़कर 15-अंकों का TCS GSTIN बनता है)
+VALID_GST_RATES = [0, 0.1, 0.25, 1, 1.5, 3, 5, 6, 7.5, 12, 18, 28]
+
 ECOM_OPERATOR_PANS = {
     "amazon": "AABCA8056E",
     "flipkart": "AABCF8078M",
@@ -29,16 +30,35 @@ ECOM_OPERATOR_PANS = {
     "nykaa": "AAECF1657A"
 }
 
-def get_state_code(state_name):
-    s = str(state_name).strip().title()
-    return STATE_CODES.get(s, "09")
+def snap_gst_rate(raw_rate):
+    if raw_rate <= 0:
+        return 0
+    closest = min(VALID_GST_RATES, key=lambda x: abs(x - raw_rate))
+    return int(closest) if closest == int(closest) else closest
 
-def get_ecom_gstin(platform_name, home_state_code):
+def calc_gstin_check_digit(first14):
+    chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    factor = 1
+    total = 0
+    for ch in first14:
+        code_point = chars.index(ch)
+        prod = code_point * factor
+        factor = 2 if factor == 1 else 1
+        total += (prod // 36) + (prod % 36)
+    rem = total % 36
+    return chars[(36 - rem) % 36]
+
+def get_ecom_tcs_gstin(platform_name, home_state_code):
     p = str(platform_name).strip().lower()
     for key, pan in ECOM_OPERATOR_PANS.items():
         if key in p:
-            return f"{home_state_code}{pan}1Z5"
+            base14 = f"{home_state_code}{pan}1C"
+            return f"{base14}{calc_gstin_check_digit(base14)}"
     return None
+
+def get_state_code(state_name):
+    s = str(state_name).strip().title()
+    return STATE_CODES.get(s, "09")
 
 def format_gst_date(date_val):
     try:
@@ -69,14 +89,16 @@ def _build_hsn_records(sub_df):
         txval = round(float(r["txval"]), 2)
         if txval == 0:
             continue
-        hsn_clean = re.sub(r"\D", "", str(r["hsn_code"])) or "9999"
+        hsn_clean = re.sub(r"\D", "", str(r["hsn_code"]))
+        if len(hsn_clean) < 4:
+            hsn_clean = "9999"
         records.append({
             "num": idx_counter,
             "hsn_sc": hsn_clean,
             "desc": "E-Commerce Goods",
             "uqc": "NOS",
             "qty": int(r["qty"]),
-            "rt": int(r["rt"]),
+            "rt": r["rt"],
             "txval": txval,
             "iamt": round(float(r["iamt"]), 2),
             "camt": round(float(r["camt"]), 2),
@@ -85,7 +107,7 @@ def _build_hsn_records(sub_df):
         })
         idx_counter += 1
     return records
-def build_official_gstr1_json(seller_row, fp, orders_df):
+def build_official_gstr1_json(seller_row, fp, orders_df, include_supeco=False):
     gstin = str(seller_row["gstin"]).strip().upper()
     home_state = seller_row["home_state"]
     home_code = get_state_code(home_state)
@@ -95,11 +117,11 @@ def build_official_gstr1_json(seller_row, fp, orders_df):
     df["buyer_gstin"] = df["buyer_gstin"].fillna("").astype(str).str.strip().str.upper()
     df["total_tax"] = (df["igst"] + df["cgst"] + df["sgst"]).round(2)
     df["rt"] = df.apply(
-        lambda r: round((abs(r["total_tax"]) / abs(r["taxable_value"])) * 100) if abs(r["taxable_value"]) > 0 else 0,
+        lambda r: snap_gst_rate((abs(r["total_tax"]) / abs(r["taxable_value"])) * 100) if abs(r["taxable_value"]) > 0 else 0,
         axis=1
     )
 
-    # 1. B2CS (Table 7)
+    # 1. B2CS (Table 7 - INTER में केवल iamt और INTRA में केवल camt+samt)
     b2c_df = df[df["buyer_gstin"] == ""]
     b2cs_list = []
     if not b2c_df.empty:
@@ -114,28 +136,45 @@ def build_official_gstr1_json(seller_row, fp, orders_df):
             if txval == 0:
                 continue
             pos = get_state_code(r["place_of_supply"])
-            sply_ty = "INTRA" if pos == home_code else "INTER"
-            b2cs_list.append({
-                "sply_ty": sply_ty,
-                "rt": int(r["rt"]),
+            is_intra = (pos == home_code)
+            entry = {
+                "sply_ty": "INTRA" if is_intra else "INTER",
+                "rt": r["rt"],
                 "typ": "OE",
                 "pos": pos,
                 "txval": txval,
-                "iamt": round(float(r["iamt"]), 2),
-                "camt": round(float(r["camt"]), 2),
-                "samt": round(float(r["samt"]), 2),
                 "csamt": 0
-            })
+            }
+            if is_intra:
+                entry["camt"] = round(float(r["camt"]), 2)
+                entry["samt"] = round(float(r["samt"]), 2)
+            else:
+                entry["iamt"] = round(float(r["iamt"]), 2)
+            b2cs_list.append(entry)
 
-    # 2. B2B (Table 4)
+    # 2. B2B (Table 4 - INTER में केवल iamt और INTRA में केवल camt+samt)
     b2b_df = df[df["buyer_gstin"] != ""]
     b2b_list = []
     if not b2b_df.empty:
         for ctin, cgrp in b2b_df.groupby("buyer_gstin"):
+            if len(ctin) != 15:
+                continue
             invs = []
             for _, r in cgrp.iterrows():
                 pos = get_state_code(r["place_of_supply"])
+                is_intra = (pos == home_code)
                 val = round(float(r["taxable_value"] + r["total_tax"]), 2)
+                itm_det = {
+                    "txval": round(float(r["taxable_value"]), 2),
+                    "rt": r["rt"],
+                    "csamt": 0
+                }
+                if is_intra:
+                    itm_det["camt"] = round(float(r["cgst"]), 2)
+                    itm_det["samt"] = round(float(r["sgst"]), 2)
+                else:
+                    itm_det["iamt"] = round(float(r["igst"]), 2)
+
                 invs.append({
                     "inum": sanitize_inv_num(r["order_id"]),
                     "idt": format_gst_date(r["invoice_date"]),
@@ -143,50 +182,16 @@ def build_official_gstr1_json(seller_row, fp, orders_df):
                     "pos": pos,
                     "rchrg": "N",
                     "inv_typ": "R",
-                    "itms": [{
-                        "num": 1,
-                        "itm_det": {
-                            "txval": round(float(r["taxable_value"]), 2),
-                            "rt": int(r["rt"]),
-                            "iamt": round(float(r["igst"]), 2),
-                            "camt": round(float(r["cgst"]), 2),
-                            "samt": round(float(r["sgst"]), 2),
-                            "csamt": 0
-                        }
-                    }]
+                    "itms": [{"num": 1, "itm_det": itm_det}]
                 })
-            b2b_list.append({"ctin": ctin, "inv": invs})
+            if invs:
+                b2b_list.append({"ctin": ctin, "inv": invs})
 
     # 3. HSN Summary (Table 12A: hsn_b2b & Table 12B: hsn_b2c)
     hsn_b2b_list = _build_hsn_records(b2b_df)
     hsn_b2c_list = _build_hsn_records(b2c_df)
 
-    # 4. Table 14 (Supplies made through E-Commerce Operators - Section 52)
-    supeco_clx = []
-    if "platform" in df.columns:
-        df["ecom_etin"] = df["platform"].apply(lambda p: get_ecom_gstin(p, home_code))
-        ecom_df = df[df["ecom_etin"].notna()]
-        if not ecom_df.empty:
-            egrp = ecom_df.groupby("ecom_etin", as_index=False).agg(
-                suppval=("taxable_value", "sum"),
-                igst=("igst", "sum"),
-                cgst=("cgst", "sum"),
-                sgst=("sgst", "sum"),
-            )
-            for _, r in egrp.iterrows():
-                suppval = round(float(r["suppval"]), 2)
-                if suppval == 0:
-                    continue
-                supeco_clx.append({
-                    "etin": r["ecom_etin"],
-                    "suppval": suppval,
-                    "igst": round(float(r["igst"]), 2),
-                    "cgst": round(float(r["cgst"]), 2),
-                    "sgst": round(float(r["sgst"]), 2),
-                    "cess": 0
-                })
-
-    # 5. Table 13 (Documents Issued Summary)
+    # 4. Table 13 (Documents Issued Summary)
     doc_det_list = []
     if not df.empty:
         tx_col = df["transaction_type"].astype(str).str.lower() if "transaction_type" in df.columns else pd.Series(["sale"] * len(df))
@@ -224,7 +229,7 @@ def build_official_gstr1_json(seller_row, fp, orders_df):
     payload = {
         "gstin": gstin,
         "fp": fp_clean,
-        "version": "GST3.2.4",
+        "version": "GST3.2.2",
         "hash": "hash"
     }
 
@@ -241,9 +246,34 @@ def build_official_gstr1_json(seller_row, fp, orders_df):
     if hsn_block:
         payload["hsn"] = hsn_block
 
-    if supeco_clx:
-        payload["supeco"] = {"clx": supeco_clx}
     if doc_det_list:
         payload["doc_issue"] = {"doc_det": doc_det_list}
+
+    # Optional Table 14 (supeco) - केवल तभी जब include_supeco=True हो
+    if include_supeco and "platform" in df.columns:
+        df["ecom_etin"] = df["platform"].apply(lambda p: get_ecom_tcs_gstin(p, home_code))
+        ecom_df = df[df["ecom_etin"].notna()]
+        supeco_clx = []
+        if not ecom_df.empty:
+            egrp = ecom_df.groupby("ecom_etin", as_index=False).agg(
+                suppval=("taxable_value", "sum"),
+                iamt=("igst", "sum"),
+                camt=("cgst", "sum"),
+                samt=("sgst", "sum"),
+            )
+            for _, r in egrp.iterrows():
+                suppval = round(float(r["suppval"]), 2)
+                if suppval == 0:
+                    continue
+                supeco_clx.append({
+                    "etin": r["ecom_etin"],
+                    "suppval": suppval,
+                    "iamt": round(float(r["iamt"]), 2),
+                    "camt": round(float(r["camt"]), 2),
+                    "samt": round(float(r["samt"]), 2),
+                    "csamt": 0
+                })
+        if supeco_clx:
+            payload["supeco"] = {"clx": supeco_clx}
 
     return json.dumps(payload, indent=2)
