@@ -129,6 +129,29 @@ def render_auth_screen():
                     st.session_state["show_forgot"] = not st.session_state.get("show_forgot", False)
 
             if st.session_state.get("show_forgot", False):
+                            if st.session_state.get("show_forgot", False):
+                st.divider()
+                st.markdown('<div id="forgot-section"></div>', unsafe_allow_html=True)
+                st.caption(t["otp_head"])
+                f_email = st.text_input(t["email_lbl"], value=email, key="otp_email_input")
+
+                # पेज को नीचे स्क्रॉल करने और ईमेल बॉक्स पर कर्सर ले जाने के लिए
+                components.html(
+                    """
+                    <script>
+                        setTimeout(function() {
+                            const inputs = window.parent.document.querySelectorAll('input[type="text"]');
+                            if (inputs.length > 0) {
+                                const targetInput = inputs[inputs.length - 1];
+                                targetInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                targetInput.focus();
+                            }
+                        }, 150);
+                    </script>
+                    """,
+                    height=0,
+                )
+
                 st.divider()
                 st.caption(t["otp_head"])
                 f_email = st.text_input(t["email_lbl"], value=email, key="otp_email_input")
