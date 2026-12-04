@@ -125,27 +125,39 @@ def render_auth_screen():
             with b_col2:
                 if st.button(t["forgot_btn"], use_container_width=True):
                     st.session_state["show_forgot"] = not st.session_state.get("show_forgot", False)
+                    if st.session_state["show_forgot"]:
+                        st.session_state["scroll_trigger"] = random.randint(1, 999999)
 
             if st.session_state.get("show_forgot", False):
                 st.divider()
                 st.caption(t["otp_head"])
                 f_email = st.text_input(t["email_lbl"], value=email, key="otp_email_input")
 
+                trigger_id = st.session_state.get("scroll_trigger", 0)
+                email_label_safe = t["email_lbl"].replace('"', '\\"')
                 components.html(
-                    """
+                    f"""
+                    <!-- trigger-{trigger_id} -->
                     <script>
-                        setTimeout(function() {
-                            const doc = window.parent.document;
-                            const activePanel = doc.querySelector('[data-baseweb="tab-panel"][aria-hidden="false"]');
-                            if (activePanel) {
-                                const inputs = activePanel.querySelectorAll('input[type="text"]');
-                                if (inputs.length > 0) {
-                                    const targetInput = inputs[inputs.length - 1];
-                                    targetInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                                    targetInput.focus();
-                                }
-                            }
-                        }, 300);
+                        (function() {{
+                            let attempts = 0;
+                            const timer = setInterval(function() {{
+                                attempts++;
+                                const doc = window.parent.document;
+                                const allEmailInputs = doc.querySelectorAll('input[aria-label="{email_label_safe}"]');
+                                if (allEmailInputs.length >= 2) {{
+                                    // दूसरा वाला ईमेल बॉक्स Forgot Password सेक्शन का है (पहला Login का, तीसरा Signup का)
+                                    const target = allEmailInputs[1];
+                                    target.scrollIntoView({{ behavior: 'smooth', block: 'center' }});
+                                    target.focus();
+                                    target.select();
+                                    clearInterval(timer);
+                                }}
+                                if (attempts > 15) {{
+                                    clearInterval(timer);
+                                }}
+                            }}, 100);
+                        }})();
                     </script>
                     """,
                     height=0,
