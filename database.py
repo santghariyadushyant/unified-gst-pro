@@ -21,9 +21,18 @@ class _PgCursorWrapper:
     def __init__(self, cur):
         self._cur = cur
         self.lastrowid = None
+
     @property
     def description(self):
         return self._cur.description
+
+    @property
+    def arraysize(self):
+        return self._cur.arraysize
+
+    @arraysize.setter
+    def arraysize(self, val):
+        self._cur.arraysize = val
 
     def execute(self, query, params=None):
         q = query.replace("?", "%s")
@@ -35,7 +44,7 @@ class _PgCursorWrapper:
             if "support_tickets" in q.lower():
                 q = q.rstrip().rstrip(";") + " RETURNING ticket_id"
         if params is not None:
-            self._cur.execute(q, params)
+            self._cur.execute(q, tuple(params) if isinstance(params, (list, tuple)) else params)
         else:
             self._cur.execute(q)
         if is_insert and "RETURNING" in q.upper():
@@ -49,6 +58,12 @@ class _PgCursorWrapper:
 
     def fetchall(self):
         return self._cur.fetchall()
+
+    def fetchmany(self, size=None):
+        return self._cur.fetchmany(size) if size else self._cur.fetchmany()
+
+    def close(self):
+        self._cur.close()
 
     @property
     def rowcount(self):
@@ -64,6 +79,9 @@ class _PgConnWrapper:
     def commit(self):
         self._conn.commit()
 
+    def rollback(self):
+        self._conn.rollback()
+
     def close(self):
         self._conn.close()
 
@@ -75,6 +93,7 @@ def get_connection():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
+
 
     def commit(self):
         self._conn.commit()
