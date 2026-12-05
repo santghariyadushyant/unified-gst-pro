@@ -2,46 +2,67 @@ import hashlib
 import random
 import smtplib
 import sqlite3
+import time
 from email.message import EmailMessage
 import streamlit as st
 import streamlit.components.v1 as components
 from database import get_connection
 from i18n import render_lang_selector
 
-# NOTE FOR COMMERCIAL LAUNCH:
-# To switch OTP sender from Gmail to your custom domain email (e.g., support@yourdomain.in),
-# DO NOT edit this code—simply update SMTP_EMAIL & SMTP_PASSWORD in Streamlit Secrets!
+# 30 मिनट (1800 सेकंड) का निष्क्रियता (Idle) और टोकन समय
+IDLE_TIMEOUT_SECONDS = 30 * 60
+TOKEN_VERSION = "v3"
 
 def hash_password(password):
     return hashlib.sha256(password.strip().encode("utf-8")).hexdigest()
 
-def make_session_token(user_id, password_hash):
-    raw = f"{user_id}:{password_hash[:16]}"
-    return f"{user_id}_{hashlib.sha256(raw.encode()).hexdigest()[:16]}"
+def make_session_token(user_id, password_hash, issued_at=None):
+    if issued_at is None:
+        issued_at = int(time.time())
+    raw = f"{TOKEN_VERSION}:{user_id}:{issued_at}:{password_hash[:16]}"
+    sig = hashlib.sha256(raw.encode()).hexdigest()[:16]
+    return f"{user_id}_{issued_at}_{sig}"
 
 def get_user_from_token(token):
-    if not token or "_" not in token:
+    if not token or token.count("_") != 2:
         return None
     try:
-        uid = int(token.split("_")[0])
+        parts = token.split("_")
+        uid = int(parts[0])
+        issued_at = int(parts[1])
+        if (time.time() - issued_at) > IDLE_TIMEOUT_SECONDS:
+            return None
         conn = get_connection()
         cur = conn.cursor()
         cur.execute("SELECT * FROM users WHERE user_id = ?", (uid,))
         row = cur.fetchone()
         conn.close()
-        if row and make_session_token(row["user_id"], row["password_hash"]) == token:
+        if row and make_session_token(row["user_id"], row["password_hash"], issued_at) == token:
             return dict(row)
     except Exception:
         pass
     return None
 
 def restore_persistent_session():
+    now = time.time()
     if st.session_state.get("user"):
+        last_active = st.session_state.get("last_active", now)
+        if (now - last_active) > IDLE_TIMEOUT_SECONDS:
+            st.session_state["user"] = None
+            st.session_state.pop("last_active", None)
+            st.query_params.clear()
+            st.warning("⏳ 30 मिनट तक निष्क्रिय रहने के कारण सुरक्षा हेतु आपको लॉगआउट कर दिया गया है। कृपया पुनः लॉगिन करें।")
+            return None
+        st.session_state["last_active"] = now
         return st.session_state["user"]
+
     token = st.query_params.get("auth", "")
     user = get_user_from_token(token)
     if user:
         st.session_state["user"] = user
+        st.session_state["last_active"] = now
+    elif token:
+        st.query_params.clear()
     return user
 
 def send_otp_email(to_email, otp_code):
@@ -53,7 +74,7 @@ def send_otp_email(to_email, otp_code):
         msg["From"] = f"Unified GST Pro Support <{sender}>"
         msg["To"] = to_email
         msg.set_content(f"Hello,\n\nYour password reset OTP is: {otp_code}\nThis code is valid for this session only.\n\n- Unified GST Pro Support")
-        with smtplib.SMTP_SSL("://gmail.com", 465) as smtp:
+        with smtplib.SMTP_SSL("https://gmail.com", 465) as smtp:
             smtp.login(sender, app_pass)
             smtp.send_message(msg)
         return True, "✅ 6-digit OTP sent to your email (please also check Spam folder)."
@@ -93,6 +114,7 @@ def update_password_by_email(email, new_password):
     cur.execute("UPDATE users SET password_hash = ? WHERE email = ?", (hash_password(new_password), email.strip().lower()))
     conn.commit()
     conn.close()
+
 def render_auth_screen():
     t = render_lang_selector(location="main")
     st.markdown(f"""
