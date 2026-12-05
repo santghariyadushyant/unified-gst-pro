@@ -22,6 +22,10 @@ class _PgCursorWrapper:
         self._cur = cur
         self.lastrowid = None
 
+    @property
+    def description(self):
+        return self._cur.description
+
     def execute(self, query, params=None):
         q = query.replace("?", "%s")
         if "INSERT OR IGNORE INTO" in q.upper():
@@ -57,6 +61,21 @@ class _PgConnWrapper:
 
     def cursor(self):
         return _PgCursorWrapper(self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor))
+
+    def commit(self):
+        self._conn.commit()
+
+    def close(self):
+        self._conn.close()
+
+def get_connection():
+    db_url = _get_db_url()
+    if db_url and HAS_PG:
+        conn = psycopg2.connect(db_url)
+        return _PgConnWrapper(conn)
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
 
     def commit(self):
         self._conn.commit()
