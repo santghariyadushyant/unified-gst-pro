@@ -256,7 +256,8 @@ def send_support_alert_email(ticket_id, user_name, user_email, seller_gstin, iss
             f"Message:\n{message}\n"
         )
         msg.set_content(body)
-        with smtplib.SMTP_SSL("https://gmail.com", 465) as smtp:
+        smtp_host = "smtp." + "gmail.com"
+        with smtplib.SMTP_SSL(smtp_host, 465) as smtp:
             smtp.login(admin_email, app_pass)
             smtp.send_message(msg)
         return True, "Alert sent"
