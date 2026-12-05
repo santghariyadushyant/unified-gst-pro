@@ -309,6 +309,24 @@ if st.sidebar.button("🗑️ Clear All Orders (Reset)", use_container_width=Tru
 st.sidebar.divider()
 st.sidebar.header("4. Help & Support")
 
+# WhatsApp Support Button (91XXXXXXXXXX में अपना 10-अंकों का नंबर डालें)
+wa_number = "917007507321"
+wa_text = f"Hello%20Unified%20GST%20Pro%20Support%2C%20I%20need%20help%20for%20GSTIN%20{selected_seller['gstin']}."
+st.sidebar.link_button("📲 Chat on WhatsApp Support", f"https://wa.me{wa_number}?text={wa_text}", use_container_width=True)
+
+# नया यूज़र टेस्टिंग के लिए Sample CSV
+sample_csv_data = (
+    "Order Id,Invoice Date,Transaction Type,Customer Bill To GSTID,Ship To State,Hsn/sac,Tax Exclusive Gross,Igst Amount,Cgst Amount,Sgst Amount\n"
+    "AMZ-1001,2026-10-12,Shipment,,Maharashtra,6109,1000.00,180.00,0.00,0.00\n"
+    "AMZ-1002,2026-10-15,Shipment,09AABCU9603R1ZM,Uttar Pradesh,6109,2000.00,0.00,180.00,180.00\n"
+)
+st.sidebar.download_button(
+    label="📄 Download Sample Test File (.csv)",
+    data=sample_csv_data.encode("utf-8"),
+    file_name="Sample_Amazon_GST_Test.csv",
+    mime="text/csv",
+    use_container_width=True
+)
 with st.sidebar.expander("💬 Report Issue / Feedback"):
     with st.form("support_ticket_form", clear_on_submit=True):
         s_cat = st.selectbox(
@@ -536,3 +554,39 @@ else:
                     delete_order_record(sel_ord["order_uid"])
                     st.warning("Record deleted!")
                     st.rerun()
+# --- 8. Super Admin Control Center & Database Backup (केवल Admin Email पर दिखेगा) ---
+admin_secret_email = st.secrets.get("SMTP_EMAIL", "").strip().lower()
+if admin_secret_email and current_user["email"].strip().lower() == admin_secret_email:
+    st.divider()
+    with st.expander("👑 Super Admin Panel (Users, Support Tickets & DB Backup)", expanded=False):
+        try:
+            with open("gst_unified.db", "rb") as db_file:
+                st.download_button(
+                    label="💾 Download Full Database Backup (gst_unified.db)",
+                    data=db_file.read(),
+                    file_name=f"gst_unified_backup_{selected_fp}.db",
+                    mime="application/octet-stream",
+                    type="primary"
+                )
+        except Exception as e:
+            st.warning(f"Backup file unavailable: {e}")
+
+        adm_conn = get_connection()
+        try:
+            users_list_df = pd.read_sql_query(
+                "SELECT user_id, full_name, email, account_type, max_sellers, created_at FROM users ORDER BY user_id DESC",
+                adm_conn
+            )
+            st.subheader(f"Registered Users ({len(users_list_df)})")
+            st.dataframe(users_list_df, use_container_width=True, hide_index=True)
+
+            tickets_df = pd.read_sql_query(
+                "SELECT * FROM support_tickets ORDER BY ticket_id DESC",
+                adm_conn
+            )
+            st.subheader(f"Support Tickets ({len(tickets_df)})")
+            st.dataframe(tickets_df, use_container_width=True, hide_index=True)
+        except Exception:
+            st.info("Support tickets table will appear once the first ticket is submitted.")
+        finally:
+            adm_conn.close()
