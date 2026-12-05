@@ -216,3 +216,27 @@ def render_auth_screen():
                             st.success(msg)
                         else:
                             st.error(msg)
+def send_support_alert_email(ticket_id, user_name, user_email, seller_gstin, issue_type, message):
+    try:
+        admin_email = st.secrets["SMTP_EMAIL"].strip()
+        app_pass = st.secrets["SMTP_PASSWORD"].strip()
+        msg = EmailMessage()
+        msg["Subject"] = f"[GST Pro Support #{ticket_id}] {issue_type} - {user_name}"
+        msg["From"] = f"Unified GST Pro Alerts <{admin_email}>"
+        msg["To"] = admin_email
+        msg["Reply-To"] = user_email
+        body = (
+            f"New Support Ticket Received!\n\n"
+            f"Ticket ID: #{ticket_id}\n"
+            f"User: {user_name} ({user_email})\n"
+            f"Active GSTIN: {seller_gstin}\n"
+            f"Category: {issue_type}\n\n"
+            f"Message:\n{message}\n"
+        )
+        msg.set_content(body)
+        with smtplib.SMTP_SSL("https://gmail.com", 465) as smtp:
+            smtp.login(admin_email, app_pass)
+            smtp.send_message(msg)
+        return True
+    except Exception:
+        return False
