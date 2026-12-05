@@ -111,10 +111,6 @@ amz_file = st.sidebar.file_uploader("Amazon MTR (.csv / .xlsx)", type=["csv", "x
 shp_file = st.sidebar.file_uploader("Shopify Orders (.csv)", type=["csv"], key=f"shp_{seller_id}_{selected_fp}")
 msh_file = st.sidebar.file_uploader("Meesho GST (.csv / .xlsx)", type=["csv", "xlsx"], key=f"msh_{seller_id}_{selected_fp}")
 
-amz_file = st.sidebar.file_uploader("Amazon MTR (.csv / .xlsx)", type=["csv", "xlsx"])
-shp_file = st.sidebar.file_uploader("Shopify Orders (.csv)", type=["csv"])
-msh_file = st.sidebar.file_uploader("Meesho GST (.csv / .xlsx)", type=["csv", "xlsx"])
-
 def read_uploaded_table(uploaded_file, preferred_sheet=None):
     name = uploaded_file.name.lower()
     if name.endswith(".csv"):
