@@ -570,6 +570,12 @@ if admin_secret_email and current_user["email"].strip().lower() == admin_secret_
                 "SELECT user_id, full_name, email, account_type, max_sellers, created_at FROM users ORDER BY user_id DESC",
                 adm_conn
             )
+            if not users_list_df.empty and "created_at" in users_list_df.columns:
+                users_list_df["created_at"] = (
+                    pd.to_datetime(users_list_df["created_at"], utc=True, errors="coerce")
+                    .dt.tz_convert("Asia/Kolkata")
+                    .dt.strftime("%d-%b-%Y %I:%M %p IST")
+                )
             st.subheader(f"Registered Users ({len(users_list_df)})")
             st.dataframe(users_list_df, use_container_width=True, hide_index=True)
 
@@ -577,6 +583,12 @@ if admin_secret_email and current_user["email"].strip().lower() == admin_secret_
                 "SELECT * FROM support_tickets ORDER BY ticket_id DESC",
                 adm_conn
             )
+            if not tickets_df.empty and "created_at" in tickets_df.columns:
+                tickets_df["created_at"] = (
+                    pd.to_datetime(tickets_df["created_at"], utc=True, errors="coerce")
+                    .dt.tz_convert("Asia/Kolkata")
+                    .dt.strftime("%d-%b-%Y %I:%M %p IST")
+                )
             st.subheader(f"Support Tickets ({len(tickets_df)})")
             st.dataframe(tickets_df, use_container_width=True, hide_index=True)
         except Exception:
