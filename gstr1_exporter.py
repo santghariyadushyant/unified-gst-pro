@@ -249,7 +249,7 @@ def build_official_gstr1_json(seller_row, fp, orders_df, include_supeco=True):
     if doc_det_list:
         payload["doc_issue"] = {"doc_det": doc_det_list}
 
-    # 5. Table 14 (Section 52 E-Commerce Operator Supplies - आधिकारिक clx_52 स्कीमा)
+    # 5. Table 14 (Section 52 E-Commerce Operator Supplies - आधिकारिक GST3.2.2 स्कीमा)
     if include_supeco and "platform" in df.columns:
         df["ecom_etin"] = df["platform"].apply(lambda p: get_ecom_tcs_gstin(p, home_code))
         ecom_df = df[df["ecom_etin"].notna()]
@@ -274,6 +274,6 @@ def build_official_gstr1_json(seller_row, fp, orders_df, include_supeco=True):
                     "cess": 0
                 })
         if supeco_list:
-            payload["supeco"] = {"clx_52": supeco_list}
+            payload["supeco"] = {"clx": supeco_list}
 
     return json.dumps(payload, indent=2)
