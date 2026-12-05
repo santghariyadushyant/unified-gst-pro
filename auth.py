@@ -259,6 +259,6 @@ def send_support_alert_email(ticket_id, user_name, user_email, seller_gstin, iss
         with smtplib.SMTP_SSL("https://gmail.com", 465) as smtp:
             smtp.login(admin_email, app_pass)
             smtp.send_message(msg)
-        return True
-    except Exception:
-        return False
+        return True, "Alert sent"
+    except Exception as e:
+        return False, str(e)
