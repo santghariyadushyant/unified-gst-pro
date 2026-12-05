@@ -91,3 +91,58 @@ def reset_seller_orders(seller_id):
     cur.execute("DELETE FROM unified_orders WHERE seller_id = ?", (seller_id,))
     conn.commit()
     conn.close()
+def init_support_tables():
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS support_tickets (
+            ticket_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            user_name TEXT,
+            user_email TEXT,
+            seller_gstin TEXT,
+            issue_type TEXT,
+            message TEXT NOT NULL,
+            status TEXT DEFAULT 'Open',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS error_logs (
+            log_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_email TEXT,
+            context TEXT,
+            error_detail TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+def create_support_ticket(user_id, user_name, user_email, seller_gstin, issue_type, message):
+    init_support_tables()
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("""
+        INSERT INTO support_tickets (user_id, user_name, user_email, seller_gstin, issue_type, message)
+        VALUES (?, ?, ?, ?, ?, ?)
+    """, (user_id, user_name, user_email, seller_gstin, issue_type, message.strip()))
+    ticket_id = cur.lastrowid
+    conn.commit()
+    conn.close()
+    return ticket_id
+
+def log_app_error(user_email, context, error_detail):
+    try:
+        init_support_tables()
+        conn = get_connection()
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO error_logs (user_email, context, error_detail) VALUES (?, ?, ?)",
+            (user_email, context, str(error_detail)[:1000])
+        )
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
