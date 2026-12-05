@@ -20,14 +20,16 @@ STATE_CODES = {
 
 VALID_GST_RATES = [0, 0.1, 0.25, 1, 1.5, 3, 5, 6, 7.5, 12, 18, 28]
 
+# भारत के ई-कॉमर्स ऑपरेटर्स के असली TCS PAN (Section 52)
 ECOM_OPERATOR_PANS = {
-    "amazon": "AABCA8056E",
-    "flipkart": "AABCF8078M",
-    "meesho": "AAHCF6453J",
-    "myntra": "AABCM5308P",
-    "ajio": "AAACR5055K",
-    "jiomart": "AAACR5055K",
-    "nykaa": "AAECF1657A"
+    "flipkart": "AACCF0683K",    # Flipkart Internet Pvt Ltd (Verified)
+    "amazon": "AABCA8056E",      # Amazon Seller Services Pvt Ltd
+    "meesho": "AAECF6453J",      # Fashnear Technologies Pvt Ltd
+    "myntra": "AABCM5308P",      # Myntra Designs Pvt Ltd
+    "ajio": "AAACR5055K",        # Reliance Retail Ltd
+    "jiomart": "AAACR5055K",     # Reliance Retail Ltd
+    "nykaa": "AAECF1657A",       # Nykaa E-Retail Ltd
+    "snapdeal": "AADCI6132R"     # Jasper Infotech Pvt Ltd
 }
 
 def snap_gst_rate(raw_rate):
@@ -95,14 +97,14 @@ def _build_hsn_records(sub_df):
         records.append({
             "num": idx_counter,
             "hsn_sc": hsn_clean,
-            "desc": "E-Commerce Goods",
-            "uqc": "NOS",
+            "user_desc": "0",
+            "uqc": "PCS",
             "qty": int(r["qty"]),
             "rt": r["rt"],
             "txval": txval,
             "iamt": round(float(r["iamt"]), 2),
-            "camt": round(float(r["camt"]), 2),
             "samt": round(float(r["samt"]), 2),
+            "camt": round(float(r["camt"]), 2),
             "csamt": 0
         })
         idx_counter += 1
@@ -202,6 +204,7 @@ def build_official_gstr1_json(seller_row, fp, orders_df):
             s_invs = sorted(sales_df["order_id"].dropna().astype(str).unique())
             doc_det_list.append({
                 "doc_num": 1,
+                "doc_typ": "Invoices for outward supply",
                 "docs": [{
                     "num": 1,
                     "from": sanitize_inv_num(s_invs[0]),
@@ -216,6 +219,7 @@ def build_official_gstr1_json(seller_row, fp, orders_df):
             r_invs = sorted(returns_df["order_id"].dropna().astype(str).unique())
             doc_det_list.append({
                 "doc_num": 5,
+                "doc_typ": "Credit Note",
                 "docs": [{
                     "num": 1,
                     "from": sanitize_inv_num(r_invs[0]),
@@ -229,7 +233,7 @@ def build_official_gstr1_json(seller_row, fp, orders_df):
     payload = {
         "gstin": gstin,
         "fp": fp_clean,
-        "version": "GST3.2.2",
+        "version": "GST3.2.3",
         "hash": "hash"
     }
 
@@ -246,10 +250,7 @@ def build_official_gstr1_json(seller_row, fp, orders_df):
     if hsn_block:
         payload["hsn"] = hsn_block
 
-    if doc_det_list:
-        payload["doc_issue"] = {"doc_det": doc_det_list}
-
-    # 5. Table 14 (100% ऑटोमैटिक Section 52 E-Commerce TCS Summary)
+    # 5. Table 14 (100% ऑटोमैटिक Section 52 E-Commerce TCS - सटीक "clttx" स्कीमा)
     if "platform" in df.columns:
         df["ecom_etin"] = df["platform"].apply(lambda p: get_ecom_tcs_gstin(p, home_code))
         ecom_df = df[df["ecom_etin"].notna()]
@@ -275,6 +276,9 @@ def build_official_gstr1_json(seller_row, fp, orders_df):
                     "flag": "N"
                 })
         if supeco_list:
-            payload["supeco"] = {"clx": supeco_list}
+            payload["supeco"] = {"clttx": supeco_list}
+
+    if doc_det_list:
+        payload["doc_issue"] = {"doc_det": doc_det_list}
 
     return json.dumps(payload, indent=2)
