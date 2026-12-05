@@ -305,7 +305,6 @@ if st.sidebar.button("🗑️ Clear All Orders (Reset)", use_container_width=Tru
     reset_seller_orders(seller_id)
     st.sidebar.warning("All orders cleared!")
     st.rerun()
-
 # नया यूज़र टेस्टिंग के लिए Sample CSV
 sample_csv_data = (
     "Order Id,Invoice Date,Transaction Type,Customer Bill To GSTID,Ship To State,Hsn/sac,Tax Exclusive Gross,Igst Amount,Cgst Amount,Sgst Amount\n"
@@ -319,7 +318,6 @@ st.sidebar.download_button(
     mime="text/csv",
     use_container_width=True
 )
-
 st.sidebar.divider()
 st.sidebar.header("4. Help & Support")
 with st.sidebar.expander("💬 Report Issue / Feedback"):
