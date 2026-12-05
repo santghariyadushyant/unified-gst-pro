@@ -1,9 +1,9 @@
 import streamlit as st
 import pandas as pd
 import json
-from database import init_db, get_connection, add_seller, reset_seller_orders
+from database import init_db, get_connection, add_seller, reset_seller_orders, create_support_ticket, log_app_error
+from auth import render_auth_screen, restore_persistent_session, send_support_alert_email
 from ui_theme import apply_custom_css, render_seller_banner
-from auth import render_auth_screen, restore_persistent_session
 from i18n import render_lang_selector
 from gstr1_exporter import build_official_gstr1_json
 from reconciler import parse_portal_json, build_reconciliation_table
