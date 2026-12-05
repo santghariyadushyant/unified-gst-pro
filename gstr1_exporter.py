@@ -107,11 +107,12 @@ def _build_hsn_records(sub_df):
         })
         idx_counter += 1
     return records
-def build_official_gstr1_json(seller_row, fp, orders_df, include_supeco=True):
+def build_official_gstr1_json(seller_row, fp, orders_df, include_supeco=False, custom_etins=None):
     gstin = str(seller_row["gstin"]).strip().upper()
     home_state = seller_row["home_state"]
     home_code = get_state_code(home_state)
     fp_clean = re.sub(r"\D", "", str(fp)).zfill(6)
+    custom_etins = custom_etins or {}
 
     df = orders_df.copy()
     df["buyer_gstin"] = df["buyer_gstin"].fillna("").astype(str).str.strip().str.upper()
@@ -121,7 +122,7 @@ def build_official_gstr1_json(seller_row, fp, orders_df, include_supeco=True):
         axis=1
     )
 
-    # 1. B2CS (Table 7 - INTER में केवल iamt और INTRA में केवल camt+samt)
+    # 1. B2CS (Table 7)
     b2c_df = df[df["buyer_gstin"] == ""]
     b2cs_list = []
     if not b2c_df.empty:
@@ -249,9 +250,16 @@ def build_official_gstr1_json(seller_row, fp, orders_df, include_supeco=True):
     if doc_det_list:
         payload["doc_issue"] = {"doc_det": doc_det_list}
 
-    # 5. Table 14 (Section 52 E-Commerce Operator Supplies - आधिकारिक GST3.2.2 स्कीमा)
+    # 5. Table 14 (केवल तभी जब यूज़र ने सही 15-अंकों का TCS GSTIN दिया हो)
     if include_supeco and "platform" in df.columns:
-        df["ecom_etin"] = df["platform"].apply(lambda p: get_ecom_tcs_gstin(p, home_code))
+        def resolve_etin(p):
+            pl = str(p).strip().lower()
+            for k, v in custom_etins.items():
+                if k in pl and len(str(v).strip()) == 15:
+                    return str(v).strip().upper()
+            return None
+
+        df["ecom_etin"] = df["platform"].apply(resolve_etin)
         ecom_df = df[df["ecom_etin"].notna()]
         supeco_list = []
         if not ecom_df.empty:
