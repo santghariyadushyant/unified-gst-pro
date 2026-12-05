@@ -306,6 +306,34 @@ if st.sidebar.button("🗑️ Clear All Orders (Reset)", use_container_width=Tru
     reset_seller_orders(seller_id)
     st.sidebar.warning("All orders cleared!")
     st.rerun()
+st.sidebar.divider()
+st.sidebar.header("4. Help & Support")
+
+with st.sidebar.expander("💬 Report Issue / Feedback"):
+    with st.form("support_ticket_form", clear_on_submit=True):
+        s_cat = st.selectbox(
+            "Issue Category",
+            ["GST Portal Upload Error", "Marketplace Report (Flipkart/Amazon/Meesho)", "Calculation / Mismatch", "Feature Request / Other"]
+        )
+        s_msg = st.text_area("Describe your issue or feedback", height=90)
+        if st.form_submit_button("📩 Send to Support Team", use_container_width=True):
+            if len(s_msg.strip()) < 5:
+                st.error("कृपया अपनी समस्या का थोड़ा विवरण लिखें।")
+            else:
+                tid = create_support_ticket(
+                    user_id, current_user["full_name"], current_user["email"],
+                    selected_seller["gstin"], s_cat, s_msg
+                )
+                send_support_alert_email(
+                    tid, current_user["full_name"], current_user["email"],
+                    selected_seller["gstin"], s_cat, s_msg
+                )
+                st.success(f"✅ Ticket #{tid} submitted! हमारी टीम को ईमेल भेज दिया गया है।")
+
+# WhatsApp Support Button (91XXXXXXXXXX में अपना नंबर डालें)
+wa_number = "919519361552"
+wa_text = f"Hello%20Unified%20GST%20Pro%20Support%2C%20I%20need%20help%20for%20GSTIN%20{selected_seller['gstin']}."
+st.sidebar.link_button("📲 Chat on WhatsApp Support", f"https://wa.me{wa_number}?text={wa_text}", use_container_width=True)
 
 # --- Main Workspace: Seller Identity Banner ---
 from gstr1_exporter import build_official_gstr1_json
