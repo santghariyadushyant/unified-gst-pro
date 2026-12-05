@@ -273,14 +273,16 @@ def build_official_gstr1_json(seller_row, fp, orders_df, include_supeco=False, c
                 suppval = round(float(r["suppval"]), 2)
                 if suppval <= 0:
                     continue
-                supeco_list.append({
+               supeco_list.append({
                     "etin": r["ecom_etin"],
                     "suppval": suppval,
                     "igst": round(float(r["iamt"]), 2),
                     "cgst": round(float(r["camt"]), 2),
                     "sgst": round(float(r["samt"]), 2),
-                    "cess": 0
+                    "cess": 0,
+                    "flag": "N"
                 })
+
         if supeco_list:
             payload["supeco"] = {"clx": supeco_list}
 
