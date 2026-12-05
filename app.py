@@ -341,10 +341,10 @@ with st.sidebar.expander("💬 Report Issue / Feedback"):
                 )
                 st.success(f"✅ Ticket #{tid} submitted! हमारी टीम को ईमेल भेज दिया गया है।")
 
-# WhatsApp Support Button
 wa_number = "919519361552"
 wa_text = f"Hello%20Unified%20GST%20Pro%20Support%2C%20I%20need%20help%20for%20GSTIN%20{selected_seller['gstin']}."
-st.sidebar.link_button("📲 Chat on WhatsApp Support", f"https://whatsapp.com{wa_number}&text={wa_text}", use_container_width=True)
+wa_url = "https://" + "wa.me/" + wa_number + "?text=" + wa_text
+st.sidebar.link_button("📲 Chat on WhatsApp Support", wa_url, use_container_width=True)
 
 # --- Main Workspace: Seller Identity Banner ---
 from gstr1_exporter import build_official_gstr1_json
