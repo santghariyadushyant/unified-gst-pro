@@ -309,11 +309,6 @@ if st.sidebar.button("🗑️ Clear All Orders (Reset)", use_container_width=Tru
 st.sidebar.divider()
 st.sidebar.header("4. Help & Support")
 
-# WhatsApp Support Button (91XXXXXXXXXX में अपना 10-अंकों का नंबर डालें)
-wa_number = "917007507321"
-wa_text = f"Hello%20Unified%20GST%20Pro%20Support%2C%20I%20need%20help%20for%20GSTIN%20{selected_seller['gstin']}."
-st.sidebar.link_button("📲 Chat on WhatsApp Support", f"https://wa.me{wa_number}?text={wa_text}", use_container_width=True)
-
 # नया यूज़र टेस्टिंग के लिए Sample CSV
 sample_csv_data = (
     "Order Id,Invoice Date,Transaction Type,Customer Bill To GSTID,Ship To State,Hsn/sac,Tax Exclusive Gross,Igst Amount,Cgst Amount,Sgst Amount\n"
