@@ -419,20 +419,9 @@ else:
 
     st.divider()
     st.subheader("5. Export GSTR-1 Portal JSON & CA Audit Sheet")
-    inc_t14 = st.checkbox("Include Table 14 (Section 52 E-Commerce TCS Summary - Optional)", value=False)
-    custom_etins = {}
-    if inc_t14:
-        st.caption("अपने TCS सर्टिफिकेट या GST पोर्टल के अनुसार ई-कॉमर्स ऑपरेटर का 15-अंकों का TCS GSTIN जांचें/डालें:")
-        tc1, tc2, tc3 = st.columns(3)
-        custom_etins["flipkart"] = tc1.text_input("Flipkart TCS GSTIN", value="", max_chars=15, key="etin_fk")
-        custom_etins["amazon"] = tc2.text_input("Amazon TCS GSTIN", value="", max_chars=15, key="etin_amz")
-        custom_etins["meesho"] = tc3.text_input("Meesho TCS GSTIN", value="", max_chars=15, key="etin_msh")
-
     d1, d2 = st.columns(2)
-    official_json = build_official_gstr1_json(
-        selected_seller, selected_fp, orders_df,
-        include_supeco=inc_t14, custom_etins=custom_etins
-    )
+    official_json = build_official_gstr1_json(selected_seller, selected_fp, orders_df)
+
 
 
     d1.download_button(
