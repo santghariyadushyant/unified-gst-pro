@@ -299,16 +299,6 @@ if st.sidebar.button("🚀 Process & Merge Uploads", type="primary", use_contain
         st.rerun()
      else:
         st.sidebar.warning("कृपया कम से कम एक फाइल चुनें।")
-
-st.sidebar.divider()
-st.sidebar.header("3. Workspace Controls")
-if st.sidebar.button("🗑️ Clear All Orders (Reset)", use_container_width=True):
-    reset_seller_orders(seller_id)
-    st.sidebar.warning("All orders cleared!")
-    st.rerun()
-st.sidebar.divider()
-st.sidebar.header("4. Help & Support")
-
 # नया यूज़र टेस्टिंग के लिए Sample CSV
 sample_csv_data = (
     "Order Id,Invoice Date,Transaction Type,Customer Bill To GSTID,Ship To State,Hsn/sac,Tax Exclusive Gross,Igst Amount,Cgst Amount,Sgst Amount\n"
@@ -322,6 +312,14 @@ st.sidebar.download_button(
     mime="text/csv",
     use_container_width=True
 )
+st.sidebar.divider()
+st.sidebar.header("3. Workspace Controls")
+if st.sidebar.button("🗑️ Clear All Orders (Reset)", use_container_width=True):
+    reset_seller_orders(seller_id)
+    st.sidebar.warning("All orders cleared!")
+    st.rerun()
+st.sidebar.divider()
+st.sidebar.header("4. Help & Support")
 with st.sidebar.expander("💬 Report Issue / Feedback"):
     with st.form("support_ticket_form", clear_on_submit=True):
         s_cat = st.selectbox(
